@@ -29,7 +29,7 @@ export async function downloadMediaWithGalleryDl(
     let result: socialMediaResult = {
         blob: null,
         thumbnail: "notfound",
-        description: "No description found",
+        description: "",
         title: "not found",
         images: []
     };
@@ -45,7 +45,7 @@ export async function downloadMediaWithGalleryDl(
 
             if (type === 2 && item[1]) {
                 const meta = item[1];
-                result.description = meta.description || result.description;
+                result.description = meta.description || meta.caption || result.description;
                 result.title = meta.fullname || meta.username || "Instagram Post";
 
             }

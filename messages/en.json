@@ -12,6 +12,7 @@
     "progress": "Progress",
     "videoDownloaded": "Video downloaded",
     "audioTranscribed": "Audio transcribed",
+    "audioSkipped": "Recipe found in description, audio skipped",
     "recipeCreated": "Recipe created",
     "errors": {
       "noStream": "No readable stream available",

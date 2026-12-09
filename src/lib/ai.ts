@@ -61,6 +61,7 @@ export async function getTranscription(blob: Blob): Promise<string> {
 export async function generateRecipeFromAI(
     transcription: string,
     description: string,
+    title: string,
     postURL: string,
     thumbnail: string,
     extraPrompt: string,
@@ -99,15 +100,23 @@ export async function generateRecipeFromAI(
 
     try {
         const hasTranscription = Boolean(transcription?.trim());
+        const hasDescription = Boolean(description?.trim());
         const transcriptionContent = hasTranscription
             ? transcription.trim()
-            : "The video doesn't have any audio to transcribe";
+            : "No audio transcription is available (the video has no speech, or the audio was not needed)";
+        const descriptionContent = hasDescription
+            ? description.trim()
+            : "The post has no description";
 
         const userPrompt = `<Metadata>
             Post URL: ${postURL}
-            Description: ${description}
+            Title: ${title ?? ""}
             Thumbnail: ${thumbnail}
         </Metadata>
+
+        <PostDescription>
+        ${descriptionContent}
+        </PostDescription>
 
         <Transcription>
         ${transcriptionContent}
@@ -125,7 +134,11 @@ export async function generateRecipeFromAI(
         }
 
         Use the thumbnail for the image field and the post URL for the url field.
-        Extract ingredients and instructions clearly${hasTranscription ? "." : " from the description, images, and metadata."}
+        Extract ingredients and instructions clearly. Use the post description and the audio transcription together:
+        the description is usually the most precise source for exact quantities, while the transcription fills in
+        steps, timings and tips that the description leaves out. If they disagree on an amount or a step, prefer the
+        description. Ignore hashtags, mentions, calls to follow or like, and promotional text. Never invent
+        ingredients or steps that appear in neither source.
         Output must be valid JSON-LD Schema.org Recipe format.
         ${
             extraPrompt.length > 1
@@ -142,7 +155,7 @@ export async function generateRecipeFromAI(
             messages: [
                 {
                     role: "system",
-                    content: "You are an expert chef assistant. Review the provided recipe information (such as description, metadata, images, and audio transcription if available) and extract or refine the recipe for clarity, conciseness, and accuracy.\n" +
+                    content: "You are an expert chef assistant. Review the provided recipe information (such as the post description, metadata, images, and audio transcription if available) and extract or refine the recipe for clarity, conciseness, and accuracy.\n" +
                         "Ensure ingredients and instructions are well-formatted and easy to follow.\n" +
                         "Correct any obvious errors or omissions.\n" +
                         "Output must be valid JSON-LD Schema.org Recipe format.\n" +

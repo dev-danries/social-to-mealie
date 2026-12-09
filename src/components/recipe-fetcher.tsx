@@ -113,8 +113,8 @@ export function RecipeFetcher({ tags }: { tags: string[] }) {
                             )}
                         </p>
                         <p className={'flex gap-4'}>
-                            {t('audioTranscribed')}{' '}
-                            {progress.audioTranscribed === true ? (
+                            {progress.audioSkipped ? t('audioSkipped') : t('audioTranscribed')}{' '}
+                            {progress.audioSkipped || progress.audioTranscribed === true ? (
                                 <CircleCheck />
                             ) : progress.audioTranscribed === null ? (
                                 <Spinner size={'small'} />

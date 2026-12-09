@@ -7,6 +7,7 @@ import os from "os";
 import { execFile } from "child_process";
 import { promisify } from "util";
 import {downloadMediaWithGalleryDl} from "@/lib/gallery-dl";
+import { descriptionLooksLikeRecipe } from "@/lib/description";
 
 const execFileAsync = promisify(execFile);
 const writeFileAsync = promisify(fs.writeFile);
@@ -52,36 +53,47 @@ async function convertBufferToWav(inputBuffer: Uint8Array, fileExt: string = "")
 export async function downloadMediaWithYtDlp(
     url: string
 ): Promise<socialMediaResult> {
+    let metadata: VideoInfo;
     try {
-        // Get video metadata first
-        const metadata = (await ytdlp.getInfoAsync(url, {
+        // Metadata first: it carries the post description, which is often the best source for the recipe.
+        metadata = (await ytdlp.getInfoAsync(url, {
             cookies: env.COOKIES,
         })) as VideoInfo;
+    } catch (error) {
+        console.warn("yt-dlp failed to read the post, falling back to gallery-dl:", error);
+        try {
+            return await downloadMediaWithGalleryDl(url);
+        } catch (galleryError) {
+            console.error("gallery-dl also failed:", galleryError);
+            throw new Error("Failed to download media or metadata with both yt-dlp and gallery-dl");
+        }
+    }
 
-        // Get audio stream as a file/buffer
+    const description = (metadata.description ?? "").trim();
+    const base = {
+        thumbnail: metadata.thumbnail,
+        description,
+        title: metadata.title,
+        images: [] as string[],
+    };
+
+    // The caption already holds ingredients and method: no need to download and transcribe the audio.
+    if (env.SKIP_AUDIO_WHEN_DESCRIPTION_HAS_RECIPE && descriptionLooksLikeRecipe(description)) {
+        console.info("Recipe found in the post description, skipping audio download and transcription");
+        return { ...base, blob: null, audioSkipped: true };
+    }
+
+    try {
         const audioFile = await ytdlp.getFileAsync(url, {
             format: { filter: "audioonly" },
             cookies: env.COOKIES,
         });
-
         const buffer = await audioFile.bytes();
         const wavBuffer = await convertBufferToWav(buffer, metadata.ext);
-
-        return {
-            blob: new Blob([new Uint8Array(wavBuffer)], { type: "audio/wav" }),
-            thumbnail: metadata.thumbnail,
-            description: metadata.description || "No description found",
-            title: metadata.title,
-            images: [],
-        };
-        } catch (error) {
-            console.warn("yt-dlp failed, falling back to gallery-dl:", error);
-            try {
-                return await downloadMediaWithGalleryDl(url);
-            } catch (galleryError) {
-                console.error("gallery-dl also failed:", galleryError);
-                throw new Error("Failed to download media or metadata with both yt-dlp and gallery-dl");
-            }
-        }
+        return { ...base, blob: new Blob([new Uint8Array(wavBuffer)], { type: "audio/wav" }) };
+    } catch (error) {
+        // Keep what we already have (title, description, thumbnail) instead of throwing it away.
+        console.warn("Could not get the audio, continuing with the post metadata only:", error);
+        return { ...base, blob: null };
     }
-    
+}

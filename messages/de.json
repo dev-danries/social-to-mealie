@@ -12,6 +12,7 @@
     "progress": "Fortschritt",
     "videoDownloaded": "Video heruntergeladen",
     "audioTranscribed": "Audio transkribiert",
+    "audioSkipped": "Rezept in der Beschreibung gefunden, Audio übersprungen",
     "recipeCreated": "Rezept erstellt",
     "errors": {
       "noStream": "Kein lesbarer Datenstrom verfügbar",

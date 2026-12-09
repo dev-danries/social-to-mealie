@@ -25,4 +25,8 @@ export const env: envTypes = {
     COOKIES: process.env.COOKIES?.trim() || ("" as string),
     LOCAL_TRANSCRIPTION_MODEL:
         process.env.LOCAL_TRANSCRIPTION_MODEL?.trim() || ("" as string),
+    // Off by default: the description and the audio transcription are used together. Set to "true" to skip the audio
+    // when the description already holds a full recipe.
+    SKIP_AUDIO_WHEN_DESCRIPTION_HAS_RECIPE:
+        process.env.SKIP_AUDIO_WHEN_DESCRIPTION_HAS_RECIPE?.trim().toLowerCase() === "true",
 };
