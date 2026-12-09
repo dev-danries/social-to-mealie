@@ -8,15 +8,33 @@ interface RequestBody {
     url: string;
     tags: string[];
 }
+
+// Only an absolute http(s) URL is passed on to the downloaders; anything else is refused before they run.
+function parseMediaUrl(url: unknown): string {
+    if (typeof url !== "string") {
+        throw new Error("Please provide a valid http(s) URL");
+    }
+    let parsed: URL;
+    try {
+        parsed = new URL(url.trim());
+    } catch {
+        throw new Error("Please provide a valid http(s) URL");
+    }
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+        throw new Error("Please provide a valid http(s) URL");
+    }
+    return parsed.href;
+}
+
 async function handleRequest(
-    url: string,
+    rawUrl: unknown,
     tags: string[],
     isSse: boolean,
     controller?: ReadableStreamDefaultController
 ) {
     const encoder = new TextEncoder();
     let socialMediaResult: socialMediaResult;
-    let transcription = "There is not transcriptions";
+    let transcription = "";
 
     const progress: progressType = {
         videoDownloaded: null,
@@ -25,6 +43,7 @@ async function handleRequest(
     };
 
     try {
+        const url = parseMediaUrl(rawUrl);
         if (isSse && controller) {
             controller.enqueue(
                 encoder.encode(`data: ${JSON.stringify({ progress })}\n\n`)
@@ -34,6 +53,7 @@ async function handleRequest(
 
         const hasUsableContent =
             socialMediaResult.blob ||
+            socialMediaResult.description ||
             (socialMediaResult.images && socialMediaResult.images.length > 0) ||
             (socialMediaResult.thumbnail && socialMediaResult.thumbnail !== "notfound");
 
@@ -48,7 +68,14 @@ async function handleRequest(
                 encoder.encode(`data: ${JSON.stringify({ progress })}\n\n`)
             );
         }
-        if (socialMediaResult.blob) {
+        if (socialMediaResult.audioSkipped) {
+            progress.audioSkipped = true;
+            if (isSse && controller) {
+                controller.enqueue(
+                    encoder.encode(`data: ${JSON.stringify({progress})}\n\n`)
+                );
+            }
+        } else if (socialMediaResult.blob) {
             transcription = await getTranscription(socialMediaResult.blob);
             progress.audioTranscribed = true;
             if (isSse && controller) {
@@ -62,6 +89,7 @@ async function handleRequest(
         const recipe = await generateRecipeFromAI(
             transcription,
             socialMediaResult.description,
+            socialMediaResult.title,
             url,
             socialMediaResult.thumbnail,
             env.EXTRA_PROMPT || "",

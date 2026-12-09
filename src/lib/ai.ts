@@ -1,6 +1,6 @@
 import {env} from "./constants";
 import {createOpenAI} from "@ai-sdk/openai";
-import {experimental_transcribe, generateText, Output} from "ai";
+import {generateText, NoTranscriptGeneratedError, Output, transcribe} from "ai";
 import {z} from "zod";
 import {pipeline} from '@huggingface/transformers';
 import {WaveFile} from 'wavefile';
@@ -26,10 +26,10 @@ export async function getTranscription(blob: Blob): Promise<string> {
             const result = await transcriber(audioData);
 
             if (result && typeof result === 'object' && 'text' in result) {
-                return (result as any).text;
+                return (result as any).text || "";
             }
 
-            return String(result);
+            return String(result || "");
         } catch (err) {
             console.error('Error transcribing with local Whisper model:', err);
             throw err;
@@ -39,13 +39,20 @@ export async function getTranscription(blob: Blob): Promise<string> {
     try {
         const audioBuffer = Buffer.from(await blob.arrayBuffer());
 
-        const result = await experimental_transcribe({
+        const result = await transcribe({
             model: transcriptionModel,
             audio: audioBuffer,
         });
 
-        return result.text;
+        return result.text || "";
     } catch (error) {
+        if (
+            NoTranscriptGeneratedError.isInstance(error) ||
+            (error instanceof Error && error.name === "AI_NoTranscriptGeneratedError")
+        ) {
+            console.warn("No transcript generated for audio (e.g. music only or silent audio):", error);
+            return "";
+        }
         console.error("Error in getTranscription (AI SDK):", error);
         throw new Error("Failed to transcribe audio via API");
     }
@@ -54,6 +61,7 @@ export async function getTranscription(blob: Blob): Promise<string> {
 export async function generateRecipeFromAI(
     transcription: string,
     description: string,
+    title: string,
     postURL: string,
     thumbnail: string,
     extraPrompt: string,
@@ -62,47 +70,57 @@ export async function generateRecipeFromAI(
 ) {
     const schema = Output.object({
         schema: z.object({
-            "@context": z
-                .literal("https://schema.org")
-                .default("https://schema.org"),
-            "@type": z.literal("Recipe").default("Recipe"),
+            "@context": z.literal("https://schema.org"),
+            "@type": z.literal("Recipe"),
             name: z.string(),
-            image: z.string().optional(),
-            url: z.string().optional(),
+            image: z.string().nullable(),
+            url: z.string().nullable(),
             description: z.string(),
             recipeIngredient: z.array(z.string()),
             recipeInstructions: z.array(
                 z.object({
-                    "@type": z.literal("HowToStep").default("HowToStep"),
+                    "@type": z.literal("HowToStep"),
                     text: z.string(),
                 })
             ),
-            keywords: z.array(z.string()).optional(),
+            keywords: z.array(z.string()).nullable(),
             nutrition: z.object({
-                "@type": z.literal("NutritionInformation").default("NutritionInformation"),
-                calories: z.string().optional(),
-                carbohydrateContent: z.string().optional(),
-                proteinContent: z.string().optional(),
-                fatContent: z.string().optional(),
-                cholesterolContent: z.string().optional(),
-                fiberContent: z.string().optional(),
-                sugarContent: z.string().optional(),
-                sodiumContent: z.string().optional(),
-            }).optional()
+                "@type": z.literal("NutritionInformation"),
+                calories: z.string().nullable(),
+                carbohydrateContent: z.string().nullable(),
+                proteinContent: z.string().nullable(),
+                fatContent: z.string().nullable(),
+                cholesterolContent: z.string().nullable(),
+                fiberContent: z.string().nullable(),
+                sugarContent: z.string().nullable(),
+                sodiumContent: z.string().nullable(),
+            }).nullable()
         }),
     });
 
     try {
+        const hasTranscription = Boolean(transcription?.trim());
+        const hasDescription = Boolean(description?.trim());
+        const transcriptionContent = hasTranscription
+            ? transcription.trim()
+            : "No audio transcription is available (the video has no speech, or the audio was not needed)";
+        const descriptionContent = hasDescription
+            ? description.trim()
+            : "The post has no description";
+
         const userPrompt = `<Metadata>
             Post URL: ${postURL}
-            Description: ${description}
+            Title: ${title ?? ""}
             Thumbnail: ${thumbnail}
         </Metadata>
 
-        <Transcription>
-        ${transcription}
-        </Transcription>
+        <PostDescription>
+        ${descriptionContent}
+        </PostDescription>
 
+        <Transcription>
+        ${transcriptionContent}
+        </Transcription>
         ${
             tags && tags.length > 0 && Array.isArray(tags)
                 ? `<keywords>${tags.join(", ")}</keywords>`
@@ -116,7 +134,11 @@ export async function generateRecipeFromAI(
         }
 
         Use the thumbnail for the image field and the post URL for the url field.
-        Extract ingredients and instructions clearly.
+        Extract ingredients and instructions clearly. Use the post description and the audio transcription together:
+        the description is usually the most precise source for exact quantities, while the transcription fills in
+        steps, timings and tips that the description leaves out. If they disagree on an amount or a step, prefer the
+        description. Ignore hashtags, mentions, calls to follow or like, and promotional text. Never invent
+        ingredients or steps that appear in neither source.
         Output must be valid JSON-LD Schema.org Recipe format.
         ${
             extraPrompt.length > 1
@@ -128,15 +150,18 @@ export async function generateRecipeFromAI(
 
         const {output} = await generateText({
             model: textModel,
-            output: schema,
+          output: schema,
+          allowSystemInMessages: true,
             messages: [
                 {
                     role: "system",
-                    content: "You are an expert chef assistant. Review the following recipe transcript and refine it for clarity, conciseness, and accuracy.\n" +
+                    content: "You are an expert chef assistant. Review the provided recipe information (such as the post description, metadata, images, and audio transcription if available) and extract or refine the recipe for clarity, conciseness, and accuracy.\n" +
                         "Ensure ingredients and instructions are well-formatted and easy to follow.\n" +
                         "Correct any obvious errors or omissions.\n" +
                         "Output must be valid JSON-LD Schema.org Recipe format.\n" +
-                        "The keywords field should not be modified leave it as it comes, it they are not present dont include them. Only add relevant tags dont add tags that are not relevant to the recipe."
+                        "Return unavailable optional values as null instead of omitting them.\n" +
+                        "Do not invent nutrition values; use null for nutrition fields that are not reliably available, or null for nutrition if no reliable nutrition data is present.\n" +
+                        "Preserve any supplied keywords exactly. If no keywords are supplied, return keywords as null."
                 },
                 {
                     role: "user",

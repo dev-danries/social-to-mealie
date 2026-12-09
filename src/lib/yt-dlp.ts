@@ -4,11 +4,12 @@ import { YtDlp, type VideoInfo } from "ytdlp-nodejs";
 import fs from "fs";
 import path from "path";
 import os from "os";
-import { exec } from "child_process";
+import { execFile } from "child_process";
 import { promisify } from "util";
 import {downloadMediaWithGalleryDl} from "@/lib/gallery-dl";
+import { descriptionLooksLikeRecipe } from "@/lib/description";
 
-const execAsync = promisify(exec);
+const execFileAsync = promisify(execFile);
 const writeFileAsync = promisify(fs.writeFile);
 const readFileAsync = promisify(fs.readFile);
 const unlinkAsync = promisify(fs.unlink);
@@ -20,14 +21,20 @@ const ytdlp = new YtDlp({
 
 async function convertBufferToWav(inputBuffer: Uint8Array, fileExt: string = ""): Promise<Buffer> {
     const tempDir = os.tmpdir();
-    const ext = fileExt ? (fileExt.startsWith('.') ? fileExt : `.${fileExt}`) : '';
+    // The extension comes from the media's metadata: keep it only if it is a plain extension, so the file name stays
+    // inside the temporary directory.
+    const bareExt = fileExt.replace(/^\./, '');
+    const ext = /^[a-z0-9]{1,10}$/i.test(bareExt) ? `.${bareExt}` : '';
     const inputPath = path.join(tempDir, `input-${Date.now()}${ext}`);
     const outputPath = path.join(tempDir, `output-${Date.now()}.wav`);
 
     await writeFileAsync(inputPath, inputBuffer);
 
     try {
-        await execAsync(`${env.FFMPEG_PATH} -y -i "${inputPath}" -acodec pcm_s16le -ac 1 -ar 16000 -f wav "${outputPath}"`);
+        // Arguments, not a shell command line: nothing in the paths is interpreted by a shell.
+        await execFileAsync(env.FFMPEG_PATH, [
+            "-y", "-i", inputPath, "-acodec", "pcm_s16le", "-ac", "1", "-ar", "16000", "-f", "wav", outputPath,
+        ]);
         const buffer = await readFileAsync(outputPath);
 
         if (buffer.length < 44 || buffer.subarray(0, 4).toString() !== 'RIFF') {
@@ -46,36 +53,47 @@ async function convertBufferToWav(inputBuffer: Uint8Array, fileExt: string = "")
 export async function downloadMediaWithYtDlp(
     url: string
 ): Promise<socialMediaResult> {
+    let metadata: VideoInfo;
     try {
-        // Get video metadata first
-        const metadata = (await ytdlp.getInfoAsync(url, {
+        // Metadata first: it carries the post description, which is often the best source for the recipe.
+        metadata = (await ytdlp.getInfoAsync(url, {
             cookies: env.COOKIES,
         })) as VideoInfo;
+    } catch (error) {
+        console.warn("yt-dlp failed to read the post, falling back to gallery-dl:", error);
+        try {
+            return await downloadMediaWithGalleryDl(url);
+        } catch (galleryError) {
+            console.error("gallery-dl also failed:", galleryError);
+            throw new Error("Failed to download media or metadata with both yt-dlp and gallery-dl");
+        }
+    }
 
-        // Get audio stream as a file/buffer
+    const description = (metadata.description ?? "").trim();
+    const base = {
+        thumbnail: metadata.thumbnail,
+        description,
+        title: metadata.title,
+        images: [] as string[],
+    };
+
+    // The caption already holds ingredients and method: no need to download and transcribe the audio.
+    if (env.SKIP_AUDIO_WHEN_DESCRIPTION_HAS_RECIPE && descriptionLooksLikeRecipe(description)) {
+        console.info("Recipe found in the post description, skipping audio download and transcription");
+        return { ...base, blob: null, audioSkipped: true };
+    }
+
+    try {
         const audioFile = await ytdlp.getFileAsync(url, {
             format: { filter: "audioonly" },
             cookies: env.COOKIES,
         });
-
         const buffer = await audioFile.bytes();
         const wavBuffer = await convertBufferToWav(buffer, metadata.ext);
-
-        return {
-            blob: new Blob([new Uint8Array(wavBuffer)], { type: "audio/wav" }),
-            thumbnail: metadata.thumbnail,
-            description: metadata.description || "No description found",
-            title: metadata.title,
-            images: [],
-        };
-        } catch (error) {
-            console.warn("yt-dlp failed, falling back to gallery-dl:", error);
-            try {
-                return await downloadMediaWithGalleryDl(url);
-            } catch (galleryError) {
-                console.error("gallery-dl also failed:", galleryError);
-                throw new Error("Failed to download media or metadata with both yt-dlp and gallery-dl");
-            }
-        }
+        return { ...base, blob: new Blob([new Uint8Array(wavBuffer)], { type: "audio/wav" }) };
+    } catch (error) {
+        // Keep what we already have (title, description, thumbnail) instead of throwing it away.
+        console.warn("Could not get the audio, continuing with the post metadata only:", error);
+        return { ...base, blob: null };
     }
-    
+}

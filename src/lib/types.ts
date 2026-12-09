@@ -19,6 +19,7 @@ export type envTypes = {
     EXTRA_PROMPT: string;
     COOKIES: string;
     LOCAL_TRANSCRIPTION_MODEL: string;
+    SKIP_AUDIO_WHEN_DESCRIPTION_HAS_RECIPE: boolean;
 };
 
 export type recipeResult = {
@@ -31,11 +32,14 @@ export type recipeResult = {
 export type progressType = {
     videoDownloaded: null | boolean;
     audioTranscribed: null | boolean;
+    audioSkipped?: boolean;
     recipeCreated: null | boolean;
 };
 
 export type socialMediaResult = {
     blob: Blob | null;
+    // true when the audio was deliberately not downloaded because the description already holds the recipe
+    audioSkipped?: boolean;
     thumbnail: string;
     description: string;
     title: string;

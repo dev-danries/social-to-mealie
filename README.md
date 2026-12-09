@@ -16,7 +16,8 @@ videos directly into [Mealie](https://github.com/mealie-recipes/mealie).
 - Pinterest
 
 Other sites may work as well, since the tool uses `yt-dlp` to download videos. If you encounter issues with other
-websites, please open an issue.
+websites, please open an issue. If you have an error with any of this sites, please ensure you have the latest version of yt-dlp as usually this website make changes that break yt-dlp.
+You can do that by removing the container so it fetches yt-dlp again.
 
 > **Note:** If you receive a `BAD_RECIPE` error, it may be due to Mealie’s recipe parsing. If you find a better prompt
 > or solution, feel free to open an issue or PR!
@@ -24,7 +25,7 @@ websites, please open an issue.
 ## Features
 
 - Import posts into Mealie with a link and a click
-- [iOS Shortcut v0.3](https://www.icloud.com/shortcuts/3778d926ed794dca95e658c6a4b5cf11) for easy importing
+- [iOS Shortcut v0.4](https://www.icloud.com/shortcuts/2bbc4c037d6a4383bc5ff6e60715f2dc) for easy importing
 - PWA support, to allow sharing links to the app from mobile devices for quick importing.
 
 ## Screenshot
@@ -130,6 +131,7 @@ docker run --restart unless-stopped --name social-to-mealie \
 | EXTERNAL_MEALIE_URL       | No       | -                           | Optional, this will be the URL used when showing the result of the recipe, not needed if the `MEALIE_URL` is already a public accessible URL |
 | MEALIE_API_KEY            | Yes      | —                           | API key for Mealie                                                                                                                           |
 | MEALIE_GROUP_NAME         | No       | `home`                      | Mealie group name                                                                                                                            |
+| SKIP_AUDIO_WHEN_DESCRIPTION_HAS_RECIPE | No | `false` | By default the post description and the audio transcript are combined. Set to `true` to skip downloading and transcribing the audio when the description already contains ingredients and steps (faster and cheaper) |
 | EXTRA_PROMPT              | No       | —                           | Additional instructions for AI, such as language translation                                                                                 |
 | YTDLP_VERSION             | No       | `latest`                    | Version of yt-dlp to use                                                                                                                     |
 | PORT                      | No       | `4000`                      | Host port to expose the app on                                                                                                               |
