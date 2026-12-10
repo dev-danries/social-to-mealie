@@ -157,6 +157,10 @@ export async function generateRecipeFromAI(
                     role: "system",
                     content: "You are an expert chef assistant. Review the provided recipe information (such as the post description, metadata, images, and audio transcription if available) and extract or refine the recipe for clarity, conciseness, and accuracy.\n" +
                         "Ensure ingredients and instructions are well-formatted and easy to follow.\n" +
+                        "recipeIngredient must list EVERY ingredient used anywhere in the recipe, including sauces, dressings, marinades, toppings and garnishes, each with its quantity. Never leave an ingredient only inside the instruction text: if a step mentions an ingredient or amount, that ingredient must also be in recipeIngredient.\n" +
+                        "When the recipe has components (for example a dressing, a sauce or a topping), keep one flat ingredient list and prefix each line with the component name, such as 'Dressing: 2/3 cup mayonnaise'.\n" +
+                        "Before answering, re-read the instructions and check that every ingredient they mention is in recipeIngredient.\n" +
+                        "If the user's extra instructions ask for a unit conversion, apply it to recipeIngredient and to the amounts in the instructions, and do not keep the original units unless asked.\n" +
                         "Correct any obvious errors or omissions.\n" +
                         "Output must be valid JSON-LD Schema.org Recipe format.\n" +
                         "Return unavailable optional values as null instead of omitting them.\n" +
