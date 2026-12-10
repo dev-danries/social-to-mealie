@@ -7,7 +7,7 @@ import os from "os";
 import { execFile } from "child_process";
 import { promisify } from "util";
 import {downloadMediaWithGalleryDl} from "@/lib/gallery-dl";
-import { descriptionLooksLikeRecipe } from "@/lib/description";
+import { cleanDescription, descriptionLooksLikeRecipe } from "@/lib/description";
 
 const execFileAsync = promisify(execFile);
 const writeFileAsync = promisify(fs.writeFile);
@@ -69,7 +69,7 @@ export async function downloadMediaWithYtDlp(
         }
     }
 
-    const description = (metadata.description ?? "").trim();
+    const description = cleanDescription(metadata.description);
     const base = {
         thumbnail: metadata.thumbnail,
         description,

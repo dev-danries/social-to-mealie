@@ -54,3 +54,40 @@ export function analyzeDescription(description: string | null | undefined): Desc
 export function descriptionLooksLikeRecipe(description: string | null | undefined): boolean {
     return analyzeDescription(description).isRecipe;
 }
+
+// ---------------------------------------------------------------------------------------------------------------
+// Cleaning. TikTok/Instagram captions often arrive as one flat line with decorative symbols as separators
+// ("Toppings: ▶ 7 oz guanciale ▶ parsley"). Turn those symbols into real line breaks and drop the emoji, so the
+// model sees one item per line instead of a blob it may copy verbatim.
+
+const BULLET_CHARS = "▶►▸▷⏵⋆★☆•●◦▪▫◆◇✔✓✅☑➤👉🔸🔹";
+const BULLET_RE = new RegExp(`[${BULLET_CHARS}]`, "gu");
+
+export function cleanDescription(text: string | null | undefined): string {
+    if (!text) return "";
+    let t = text.replace(/\r\n?/g, "\n").replace(/[️‍]/gu, "");
+    t = t.replace(BULLET_RE, "\n- ");
+    t = t.replace(/\p{Extended_Pictographic}/gu, "");
+    // "... 1. Boil the potatoes 2. Roast them" on one line -> one numbered step per line
+    t = t.replace(/\s+(?=\d{1,2}[.)]\s+\p{Lu})/gu, "\n");
+    return t
+        .split("\n")
+        .map((l) => l.replace(/[ \t]+/g, " ").trim())
+        .filter((l) => l !== "-")
+        .join("\n")
+        .replace(/\n{3,}/g, "\n\n")
+        .trim();
+}
+
+// Safety net for the model's output: split entries that still hold several symbol-separated ingredients and strip
+// leading decoration, so each ingredient ends up as its own clean line.
+export function cleanIngredientLine(item: string): string[] {
+    return item
+        .split(BULLET_RE)
+        .map((s) => s.replace(/^[^\p{L}\p{N}½¼¾⅓⅔⅛(]+/u, "").trim())
+        .filter(Boolean);
+}
+
+export function stripDecoration(text: string): string {
+    return text.replace(BULLET_RE, " ").replace(/\s+/g, " ").trim();
+}

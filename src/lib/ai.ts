@@ -4,19 +4,44 @@ import {generateText, NoTranscriptGeneratedError, Output, transcribe} from "ai";
 import {z} from "zod";
 import {pipeline} from '@huggingface/transformers';
 import {WaveFile} from 'wavefile';
+import {cleanIngredientLine, stripDecoration} from "./description";
 
 const client = createOpenAI({
     baseURL: env.OPENAI_URL,
     apiKey: env.OPENAI_API_KEY,
 });
 
-const transcriptionModel = client.transcription(env.TRANSCRIPTION_MODEL);
+// Transcription can go to its own server (for example a faster-whisper container) while the text model stays on
+// OPENAI_URL. Without TRANSCRIPTION_URL it uses the same provider as the text model.
+const transcriptionClient = env.TRANSCRIPTION_URL
+    ? createOpenAI({
+        baseURL: env.TRANSCRIPTION_URL,
+        // Never send the text provider's key to a different server; local servers usually need no key.
+        apiKey: env.TRANSCRIPTION_API_KEY || "not-needed",
+    })
+    : createOpenAI({
+        baseURL: env.OPENAI_URL,
+        apiKey: env.TRANSCRIPTION_API_KEY || env.OPENAI_API_KEY,
+    });
+const transcriptionModel = transcriptionClient.transcription(env.TRANSCRIPTION_MODEL);
+
+// Load the local Whisper model once and reuse it, instead of rebuilding the pipeline for every import.
+let localTranscriber: Promise<any> | null = null;
+function getLocalTranscriber(): Promise<any> {
+    if (!localTranscriber) {
+        localTranscriber = pipeline('automatic-speech-recognition', env.LOCAL_TRANSCRIPTION_MODEL).catch((err) => {
+            localTranscriber = null;
+            throw err;
+        });
+    }
+    return localTranscriber as Promise<any>;
+}
 const textModel = client.chat(env.TEXT_MODEL);
 
 export async function getTranscription(blob: Blob): Promise<string> {
     if (env.LOCAL_TRANSCRIPTION_MODEL) {
         console.info("Using local Whisper model for transcription:", env.LOCAL_TRANSCRIPTION_MODEL);
-        const transcriber = await pipeline('automatic-speech-recognition', env.LOCAL_TRANSCRIPTION_MODEL);
+        const transcriber = await getLocalTranscriber();
         const arrayBuffer = Buffer.from(await blob.arrayBuffer());
         try {
             const wav = new WaveFile(new Uint8Array(arrayBuffer));
@@ -158,7 +183,9 @@ export async function generateRecipeFromAI(
                     content: "You are an expert chef assistant. Review the provided recipe information (such as the post description, metadata, images, and audio transcription if available) and extract or refine the recipe for clarity, conciseness, and accuracy.\n" +
                         "Ensure ingredients and instructions are well-formatted and easy to follow.\n" +
                         "recipeIngredient must list EVERY ingredient used anywhere in the recipe, including sauces, dressings, marinades, toppings and garnishes, each with its quantity. Never leave an ingredient only inside the instruction text: if a step mentions an ingredient or amount, that ingredient must also be in recipeIngredient.\n" +
-                        "When the recipe has components (for example a dressing, a sauce or a topping), keep one flat ingredient list and prefix each line with the component name, such as 'Dressing: 2/3 cup mayonnaise'.\n" +
+                        "Each entry of recipeIngredient must be exactly ONE ingredient with its quantity. If the source lists several ingredients on one line or separated by symbols, split them into separate entries. Never copy a whole block of text into a single entry.\n" +
+                        "Remove decorative symbols and emoji (such as ▶, ⋆, •, ✔) from every ingredient and step, and do not output section headings like 'Ingredients' as entries.\n" +
+                        "When the recipe has components (for example a dressing, a sauce or a topping), keep one flat ingredient list and start each of those entries with the component name, such as 'Dressing: 2/3 cup mayonnaise'. Each entry is still a single ingredient.\n" +
                         "Before answering, re-read the instructions and check that every ingredient they mention is in recipeIngredient.\n" +
                         "If the user's extra instructions ask for a unit conversion, apply it to recipeIngredient and to the amounts in the instructions, and do not keep the original units unless asked.\n" +
                         "Correct any obvious errors or omissions.\n" +
@@ -182,6 +209,13 @@ export async function generateRecipeFromAI(
                 }
             ],
         });
+        if (output) {
+            output.recipeIngredient = output.recipeIngredient.flatMap(cleanIngredientLine);
+            output.recipeInstructions = output.recipeInstructions.map((step) => ({
+                ...step,
+                text: stripDecoration(step.text),
+            }));
+        }
         return output;
     } catch
         (error) {

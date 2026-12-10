@@ -3,6 +3,7 @@ import { execFile } from "child_process";
 import { promisify } from "util";
 import sharp from "sharp";
 import emojiStrip from "emoji-strip";
+import { cleanDescription } from "@/lib/description";
 
 const execFilePromise = promisify(execFile);
 
@@ -65,7 +66,7 @@ export async function downloadMediaWithGalleryDl(
         }
 
 
-        result.description = result.description.trim();
+        result.description = cleanDescription(result.description);
 
     } catch (error) {
         console.error("Error crítico en downloadMediaWithGalleyDl:", error);

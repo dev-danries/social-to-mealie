@@ -85,6 +85,12 @@ async function handleRequest(
             }
         }
 
+        console.info(
+            `Sources for ${url}: description ${socialMediaResult.description?.length ?? 0} chars, ` +
+            `transcript ${transcription.length} chars, images ${socialMediaResult.images?.length ?? 0}` +
+            (socialMediaResult.blob && !transcription.trim() ? " (audio was sent but no speech came back, check your transcription provider)" : "")
+        );
+
         // Generate recipe JSON using AI
         const recipe = await generateRecipeFromAI(
             transcription,

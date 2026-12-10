@@ -20,6 +20,8 @@ services:
       - MEALIE_GROUP_NAME=${MEALIE_GROUP_NAME:-home}
       # Optional, addition to the prompt, useful for translation needs remove if not needed
       - SKIP_AUDIO_WHEN_DESCRIPTION_HAS_RECIPE=${SKIP_AUDIO_WHEN_DESCRIPTION_HAS_RECIPE:-false}
+      - TRANSCRIPTION_URL=${TRANSCRIPTION_URL:-}
+      - TRANSCRIPTION_API_KEY=${TRANSCRIPTION_API_KEY:-}
       - EXTRA_PROMPT=${EXTRA_PROMPT:-}
       - COOKIES=${COOKIES:-} #Optional, cookie for yt-dlp requests, useful for protected content
     volumes:

@@ -126,6 +126,8 @@ docker run --restart unless-stopped --name social-to-mealie \
 | OPENAI_API_KEY            | Yes      | —                           | API key for OpenAI or a compatible one                                                                                                       |
 | TRANSCRIPTION_MODEL       | No       | `whisper-1`                 | Whisper model to use, required when the local one is not filled                                                                              |
 | LOCAL_TRANSCRIPTION_MODEL | No       | —                           | Model ID from hugging face to use for local audio to text transcription, required when the provider doesn't support transcriptions API       |
+| TRANSCRIPTION_URL | No | `OPENAI_URL` | Separate OpenAI-compatible base URL (usually ending in `/v1`) used only for audio transcription, for example a faster-whisper server. Leave empty to use `OPENAI_URL` |
+| TRANSCRIPTION_API_KEY | No | — | API key for `TRANSCRIPTION_URL`. Most local servers need none |
 | TEXT_MODEL                | Yes      | `gpt-5-mini`                | Text model to use for recipe generation                                                                                                      |
 | MEALIE_URL                | Yes      | `http://localhost:9000`     | URL of your Mealie instance                                                                                                                  |
 | EXTERNAL_MEALIE_URL       | No       | -                           | Optional, this will be the URL used when showing the result of the recipe, not needed if the `MEALIE_URL` is already a public accessible URL |

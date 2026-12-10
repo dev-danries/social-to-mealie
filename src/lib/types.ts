@@ -9,6 +9,8 @@ export type envTypes = {
     OPENAI_URL: string;
     OPENAI_API_KEY: string;
     TRANSCRIPTION_MODEL: string;
+    TRANSCRIPTION_URL: string;
+    TRANSCRIPTION_API_KEY: string;
     TEXT_MODEL: string;
     MEALIE_URL: string;
     EXTERNAL_MEALIE_URL: string;

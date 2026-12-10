@@ -6,6 +6,10 @@ export const env: envTypes = {
     TRANSCRIPTION_MODEL: (
         process.env.TRANSCRIPTION_MODEL || process.env.TRANSCRIPTION_MODEL
     )?.trim() as string,
+    // Optional separate OpenAI-compatible endpoint (base URL, usually ending in /v1) just for audio transcription.
+    // When empty, transcription uses OPENAI_URL / OPENAI_API_KEY like before.
+    TRANSCRIPTION_URL: process.env.TRANSCRIPTION_URL?.trim().replace(/\/+$/, "") || ("" as string),
+    TRANSCRIPTION_API_KEY: process.env.TRANSCRIPTION_API_KEY?.trim() || ("" as string),
     TEXT_MODEL: process.env.TEXT_MODEL?.trim() as string,
     MEALIE_URL: process.env.MEALIE_URL?.trim().replace(/\/+$/, "") as string,
     EXTERNAL_MEALIE_URL: process.env.EXTERNAL_MEALIE_URL?.trim().replace(
